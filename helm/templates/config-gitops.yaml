@@ -1,0 +1,87 @@
+{{- if index .Values "home-assistant" "initContainers" }}
+{{- $fullname := include "hassContext.fullname" . }}
+---
+# Script executed by the config-gitops init container to materialize the
+# homeassistant-config repository into /config on every pod start:
+#   - fresh volume  -> bootstrap-clone the repo into /config
+#   - existing      -> autosave-commit dirty state, push, then fetch + reset --hard
+#                      to the remote HEAD (ignored runtime files are never touched).
+# The script must never abort pod startup: remote failures are logged and the
+# last materialized state is kept.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-config-gitops-script
+  labels:
+    {{- include "hassContext.labels" . | nindent 4 }}
+  namespace: {{ .Release.Namespace }}
+data:
+  config-gitops.sh: |-
+    #!/bin/sh
+    set -u
+
+    CONFIG_DIR="/config"
+    HOSTNAME="${GIT_HOSTNAME}"
+    PROJECT="${GIT_PROJECT_PATH}"
+    BRANCH="${GIT_BRANCH:-main}"
+    REMOTE_URL="https://${HOSTNAME}/${PROJECT}"
+    AUTH_URL="https://oauth2:${GIT_TOKEN}@${HOSTNAME}"
+    AUTOSAVE_MSG="autosave: preserve uncommitted edits before restart"
+
+    log() { echo "[config-gitops] $*"; }
+    # Auth is injected per invocation (url.insteadOf) so the token never lands
+    # in .git/config on the volume.
+    gitc() { git -C "$CONFIG_DIR" -c "url.${AUTH_URL}/.insteadOf=${REMOTE_URL}" "$@"; }
+
+    if [ ! -d "$CONFIG_DIR/.git" ]; then
+        log "no worktree in $CONFIG_DIR - bootstrapping from ${REMOTE_URL} (branch ${BRANCH})"
+        if git clone --branch "$BRANCH" "${AUTH_URL}/${PROJECT}" /tmp/config-seed; then
+            cp -a /tmp/config-seed/. "$CONFIG_DIR"/
+            rm -rf /tmp/config-seed
+            git -C "$CONFIG_DIR" remote set-url origin "$REMOTE_URL"
+        else
+            log "WARN: bootstrap clone failed - leaving volume as-is"
+            exit 0
+        fi
+    fi
+
+    # Git identity so the init container and code-server can both commit.
+    git -C "$CONFIG_DIR" config user.name "${GIT_USER}"
+    git -C "$CONFIG_DIR" config user.email "${GIT_EMAIL}"
+
+    # 1) autosave dirty state so uncommitted UI edits survive the restart
+    git -C "$CONFIG_DIR" add -A
+    if ! git -C "$CONFIG_DIR" diff --cached --quiet; then
+        git -C "$CONFIG_DIR" commit -m "$AUTOSAVE_MSG" || true
+    fi
+
+    # 2) reconcile the worktree to the pushed HEAD
+    if gitc fetch origin "$BRANCH"; then
+        if [ -n "$(gitc rev-list "origin/${BRANCH}..HEAD" 2>/dev/null)" ]; then
+            # local commits (autosave or previously unpushed state) must be
+            # integrated before the reset, or they would be discarded
+            if gitc rebase "origin/${BRANCH}"; then
+                if gitc push origin "HEAD:${BRANCH}"; then
+                    log "autosave commit pushed"
+                else
+                    log "WARN: autosave push rejected - edit kept in local reflog"
+                fi
+            else
+                # rebase conflict: restore the pre-rebase state and rescue the
+                # autosave commit to a timestamped remote ref so the edit is
+                # never lost, then converge to the remote HEAD
+                gitc rebase --abort
+                if gitc push origin "HEAD:refs/heads/autosave/$(date +%Y%m%d-%H%M%S)"; then
+                    log "autosave rescued to a remote autosave/ ref (rebase conflict)"
+                else
+                    log "WARN: autosave rescue push failed - edit only in local reflog"
+                fi
+            fi
+        fi
+        gitc reset --hard "origin/${BRANCH}"
+        log "worktree reconciled to origin/${BRANCH}"
+    else
+        log "WARN: fetch failed (offline GitLab or expired token) - keeping last materialized state"
+    fi
+    exit 0
+{{- end }}
