@@ -1,5 +1,7 @@
 hassContext:
   serviceMonitor: {}
+  homeAssistantSecrets: {}
+
 
 home-assistant:
   # Default values for home-assistant.
