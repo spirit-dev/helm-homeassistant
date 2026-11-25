@@ -25,13 +25,15 @@ data:
     PROJECT="${GIT_PROJECT_PATH}"
     BRANCH="${GIT_BRANCH:-main}"
     REMOTE_URL="https://${HOSTNAME}/${PROJECT}"
+    SITE_URL="https://${HOSTNAME}"
     AUTH_URL="https://${GIT_USER}:${GIT_TOKEN}@${HOSTNAME}"
     AUTOSAVE_MSG="autosave: preserve uncommitted edits before restart"
 
     log() { echo "[config-gitops] $*"; }
     # Auth is injected per invocation (url.insteadOf) so the token never lands
-    # in .git/config on the volume.
-    gitc() { git -C "$CONFIG_DIR" -c "url.${AUTH_URL}/.insteadOf=${REMOTE_URL}" "$@"; }
+    # in .git/config on the volume. The rewrite is host-level so the project
+    # path is preserved.
+    gitc() { git -C "$CONFIG_DIR" -c "url.${AUTH_URL}/.insteadOf=${SITE_URL}/" "$@"; }
 
     if [ ! -d "$CONFIG_DIR/.git" ]; then
         log "no worktree in $CONFIG_DIR - bootstrapping from ${REMOTE_URL} (branch ${BRANCH})"
