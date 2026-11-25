@@ -52,6 +52,9 @@ data:
     git -C "$CONFIG_DIR" config user.email "${GIT_EMAIL}"
 
     # 1) autosave dirty state so uncommitted UI edits survive the restart
+    #    (the content hash is regenerated first so a pushed autosave commit
+    #    keeps the ArgoCD content-diff trigger accurate)
+    ( cd "$CONFIG_DIR" && sha256sum configuration.yaml automations.yaml scripts.yaml scenes.yaml .storage/lovelace_dashboards 2>/dev/null | sha256sum | cut -d" " -f1 > k8s/config-content.sha256 ) || true
     git -C "$CONFIG_DIR" add -A
     if ! git -C "$CONFIG_DIR" diff --cached --quiet; then
         git -C "$CONFIG_DIR" commit -m "$AUTOSAVE_MSG" || true
