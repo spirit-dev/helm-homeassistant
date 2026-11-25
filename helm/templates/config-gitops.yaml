@@ -25,7 +25,7 @@ data:
     PROJECT="${GIT_PROJECT_PATH}"
     BRANCH="${GIT_BRANCH:-main}"
     REMOTE_URL="https://${HOSTNAME}/${PROJECT}"
-    AUTH_URL="https://oauth2:${GIT_TOKEN}@${HOSTNAME}"
+    AUTH_URL="https://${GIT_USER}:${GIT_TOKEN}@${HOSTNAME}"
     AUTOSAVE_MSG="autosave: preserve uncommitted edits before restart"
 
     log() { echo "[config-gitops] $*"; }
