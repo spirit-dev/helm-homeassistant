@@ -5,7 +5,6 @@ NAMESPACE = homeassistant
 RELEASE_NAME = homeassistant-turingpi
 # ENV ?= ### Specify the env to use
 ENV = turingpi
-pod := $$(kubectl get pods -n ${NAMESPACE} |  grep -m1 ${RELEASE_NAME} | cut -d' ' -f1)
 
 # Current dir
 CURRENT_DIR = $(shell pwd)
@@ -34,9 +33,10 @@ warning: ## A warning to make you warned
 	@exit 1
 template: ## Helm template
 	@${HELM_BIN} template --dependency-update ${RELEASE_NAME} ${HELM_CHART_DIR} --namespace ${NAMESPACE} -f ${HELM_CHART_DIR}/values.${ENV}.yaml
-dry-run: template warning ## Template plus dry-run of the helm chart
+dry-run: template ## Template plus dry-run of the helm chart
+	@cat ARGOCD-OWNED
 	@${HELM_BIN} upgrade --dry-run ${SET_FORCE} --install --namespace ${NAMESPACE} -f ${HELM_CHART_DIR}/values.${ENV}.yaml ${RELEASE_NAME} ${HELM_CHART_DIR}
 install: warning ## Helm intallation
 	@${HELM_BIN} upgrade ${SET_FORCE} --install --namespace ${NAMESPACE} --create-namespace -f ${HELM_CHART_DIR}/values.${ENV}.yaml ${RELEASE_NAME} ${HELM_CHART_DIR}
 logs: ## Get pod logs
-	@kubectl logs --since=1h -f -n ${NAMESPACE} $(pod)
+	@kubectl logs --since=1h -f -n ${NAMESPACE} -l app.kubernetes.io/instance=${RELEASE_NAME} --all-containers=true --prefix
