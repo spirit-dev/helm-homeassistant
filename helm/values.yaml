@@ -410,7 +410,7 @@ home-assistant:
         # Image pull policy for the code-server image
         pullPolicy: IfNotPresent
         # Tag for the code-server image
-        tag: "4.146.0"
+        tag: "4.149.1"
       # Service settings
       service:
         # Service type (ClusterIP, NodePort, LoadBalancer, or ExternalName)
