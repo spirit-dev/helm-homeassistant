@@ -20,10 +20,11 @@ ______________________________________________________________________
 
 The installation is entirely managed by Argocd.
 
-A `Makefile` is present here to ease the first and one-time deployment or in case of an issue.
-The installation should be done in two steps:
+A `Makefile` is present here for inspection only. `make install` is intentionally blocked
+(it always aborts with the ArgoCD banner); use the read-only targets:
 
 ```shell
-#> make dry-run ENV=<ENV>
-#> make install ENV=<ENV>
+#> make template ENV=<ENV>   # render the chart
+#> make dry-run ENV=<ENV>    # helm dry-run
+#> make logs                 # follow pod logs
 ```
